@@ -149,23 +149,32 @@ func startServer(
 
 	router := chi.NewRouter()
 	router.Use(logger.ServerLogger(cfg.logger))
+
+	var requestMiddlewares chi.Middlewares
 	if privateKey != nil {
-		router.Use(serverMiddleware.DecryptRequest(privateKey))
+		requestMiddlewares = append(requestMiddlewares, serverMiddleware.DecryptRequest(privateKey))
 	}
-	router.Use(serverMiddleware.UnpackGzip(cfg.logger))
-	router.Use(serverMiddleware.ResponseGzip())
+	requestMiddlewares = append(requestMiddlewares,
+		serverMiddleware.UnpackGzip(cfg.logger),
+		serverMiddleware.ResponseGzip(),
+	)
 	if cfg.SecretKey != "" {
-		router.Use(serverMiddleware.CheckSignData(cfg.SecretKey, cfg.logger))
+		requestMiddlewares = append(requestMiddlewares, serverMiddleware.CheckSignData(cfg.SecretKey, cfg.logger))
 	}
 
-	router.Post("/update/{metricType}/{metricName}/{metricValue}", httpHandler.UpdateHandler)
-	router.Get("/value/{metricType}/{metricName}", httpHandler.GetMetricHandler)
-	router.Get("/", httpHandler.GetAllMetricsHandler)
-	router.Post("/update", httpHandler.UpdateMetricHandler)
-	router.Post("/update/", httpHandler.UpdateMetricHandler)
-	router.Post("/updates/", httpHandler.UpdatesMetricHandler)
-	router.Post("/value/", httpHandler.ValueMetricHandler)
-	router.Get("/ping", httpHandler.PingHandler)
+	updates := router.
+		With(serverMiddleware.CheckIP(cfg.TrustedSubnet.Network)).
+		With(requestMiddlewares...)
+	updates.Post("/update/{metricType}/{metricName}/{metricValue}", httpHandler.UpdateHandler)
+	updates.Post("/update", httpHandler.UpdateMetricHandler)
+	updates.Post("/update/", httpHandler.UpdateMetricHandler)
+	updates.Post("/updates/", httpHandler.UpdatesMetricHandler)
+
+	reads := router.With(requestMiddlewares...)
+	reads.Get("/value/{metricType}/{metricName}", httpHandler.GetMetricHandler)
+	reads.Get("/", httpHandler.GetAllMetricsHandler)
+	reads.Post("/value/", httpHandler.ValueMetricHandler)
+	reads.Get("/ping", httpHandler.PingHandler)
 
 	server := &http.Server{
 		Addr:    cfg.ServerAddr.String(),

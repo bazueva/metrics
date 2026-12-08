@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,6 +31,12 @@ func Test_readConfig(t *testing.T) {
 		StoreInterval:   storeIntervalDefault,
 		FileStoragePath: fileStoragePathDefault,
 	}
+	trustedSubnet := func(value string) configpkg.TrustedSubnet {
+		t.Helper()
+		_, network, err := net.ParseCIDR(value)
+		require.NoError(t, err)
+		return configpkg.TrustedSubnet{Network: network}
+	}
 
 	tests := []test{
 		{
@@ -44,6 +51,7 @@ func Test_readConfig(t *testing.T) {
 				"-f", "f.log",
 				"-r",
 				"-k", "1222",
+				"-t", "192.0.2.42/24",
 			},
 			want: config{
 				ServerAddr: configpkg.ServerAddr{
@@ -54,6 +62,7 @@ func Test_readConfig(t *testing.T) {
 				FileStoragePath:     "f.log",
 				LoadMetricsFromFile: true,
 				SecretKey:           "1222",
+				TrustedSubnet:       trustedSubnet("192.0.2.0/24"),
 			},
 		},
 		{
@@ -64,6 +73,7 @@ func Test_readConfig(t *testing.T) {
 				"FILE_STORAGE_PATH": "env-metrics.log",
 				"RESTORE":           "true",
 				"KEY":               "env-secret",
+				"TRUSTED_SUBNET":    "2001:db8::42/64",
 			},
 			want: config{
 				ServerAddr: configpkg.ServerAddr{
@@ -74,6 +84,7 @@ func Test_readConfig(t *testing.T) {
 				FileStoragePath:     "env-metrics.log",
 				LoadMetricsFromFile: true,
 				SecretKey:           "env-secret",
+				TrustedSubnet:       trustedSubnet("2001:db8::/64"),
 			},
 		},
 		{
@@ -88,7 +99,8 @@ func Test_readConfig(t *testing.T) {
 				"audit_file": "audit.log",
 				"audit_url": "http://localhost:8081",
 				"pprof_port": 6060,
-				"crypto_key": "private.pem"
+				"crypto_key": "private.pem",
+				"trusted_subnet": "192.0.2.42/24"
 			}`,
 			want: config{
 				ServerAddr: configpkg.ServerAddr{
@@ -104,6 +116,7 @@ func Test_readConfig(t *testing.T) {
 				AuditURL:            "http://localhost:8081",
 				PprofPort:           6060,
 				CryptoKey:           "private.pem",
+				TrustedSubnet:       trustedSubnet("192.0.2.0/24"),
 			},
 		},
 		{
@@ -114,17 +127,20 @@ func Test_readConfig(t *testing.T) {
 				"store_interval": 10,
 				"store_file": "json-metrics.log",
 				"restore": true,
-				"key": "json-secret"
+				"key": "json-secret",
+				"trusted_subnet": "192.0.2.0/24"
 			}`,
 			args: []string{
 				"-a", "flag-host:8081",
 				"-i", "30",
 				"-f", "flag-metrics.log",
 				"-k", "flag-secret",
+				"-t", "198.51.100.0/24",
 			},
 			envVars: map[string]string{
 				"ADDRESS":        "env-host:8082",
 				"STORE_INTERVAL": "60",
+				"TRUSTED_SUBNET": "203.0.113.0/24",
 			},
 			want: config{
 				ServerAddr: configpkg.ServerAddr{
@@ -135,7 +151,39 @@ func Test_readConfig(t *testing.T) {
 				FileStoragePath:     "flag-metrics.log",
 				LoadMetricsFromFile: true,
 				SecretKey:           "flag-secret",
+				TrustedSubnet:       trustedSubnet("203.0.113.0/24"),
 			},
+		},
+		{
+			name:       "trusted subnet flag overrides JSON",
+			configJSON: `{"trusted_subnet": "192.0.2.0/24"}`,
+			args:       []string{"-t", "198.51.100.42/24"},
+			want: config{
+				ServerAddr:      defaultConfig.ServerAddr,
+				StoreInterval:   defaultConfig.StoreInterval,
+				FileStoragePath: defaultConfig.FileStoragePath,
+				TrustedSubnet:   trustedSubnet("198.51.100.0/24"),
+			},
+		},
+		{
+			name:       "empty trusted subnet in JSON",
+			configJSON: `{"trusted_subnet": ""}`,
+			want:       defaultConfig,
+		},
+		{
+			name:    "invalid trusted subnet flag",
+			args:    []string{"-t", "192.0.2.0/33"},
+			wantErr: true,
+		},
+		{
+			name:    "invalid trusted subnet env value",
+			envVars: map[string]string{"TRUSTED_SUBNET": "192.0.2.0/33"},
+			wantErr: true,
+		},
+		{
+			name:       "invalid trusted subnet in JSON",
+			configJSON: `{"trusted_subnet": "192.0.2.0/33"}`,
+			wantErr:    true,
 		},
 		{
 			name:       "explicit false flag is replaced by JSON true",

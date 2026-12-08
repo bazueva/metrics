@@ -17,17 +17,18 @@ const (
 )
 
 type config struct {
-	ServerAddr          configpkg.ServerAddr `env:"ADDRESS" json:"address"`
-	StoreInterval       int                  `env:"STORE_INTERVAL" json:"store_interval"`
-	FileStoragePath     string               `env:"FILE_STORAGE_PATH" json:"store_file"`
-	LoadMetricsFromFile bool                 `env:"RESTORE" json:"restore"`
-	DatabaseDSN         string               `env:"DATABASE_DSN" json:"database_dsn"`
-	SecretKey           string               `env:"KEY" json:"key"`
-	AuditFile           string               `env:"AUDIT_FILE" json:"audit_file"`
-	AuditURL            string               `env:"AUDIT_URL" json:"audit_url"`
-	PprofPort           int                  `env:"PPROF_PORT" json:"pprof_port"`
-	CryptoKey           string               `env:"CRYPTO_KEY" json:"crypto_key"`
-	ConfigFile          string               `env:"CONFIG" json:"-"`
+	ServerAddr          configpkg.ServerAddr    `env:"ADDRESS" json:"address"`
+	StoreInterval       int                     `env:"STORE_INTERVAL" json:"store_interval"`
+	FileStoragePath     string                  `env:"FILE_STORAGE_PATH" json:"store_file"`
+	LoadMetricsFromFile bool                    `env:"RESTORE" json:"restore"`
+	DatabaseDSN         string                  `env:"DATABASE_DSN" json:"database_dsn"`
+	SecretKey           string                  `env:"KEY" json:"key"`
+	AuditFile           string                  `env:"AUDIT_FILE" json:"audit_file"`
+	AuditURL            string                  `env:"AUDIT_URL" json:"audit_url"`
+	PprofPort           int                     `env:"PPROF_PORT" json:"pprof_port"`
+	CryptoKey           string                  `env:"CRYPTO_KEY" json:"crypto_key"`
+	ConfigFile          string                  `env:"CONFIG" json:"-"`
+	TrustedSubnet       configpkg.TrustedSubnet `env:"TRUSTED_SUBNET" json:"trusted_subnet"`
 
 	logger *zap.Logger
 }
@@ -93,6 +94,7 @@ func parseFlags(config *config) error {
 	serverFlags.StringVar(&config.CryptoKey, "crypto-key", "", "Файл с приватным ключом")
 	serverFlags.StringVar(&config.ConfigFile, "config", "", "Файл с конфигом")
 	serverFlags.StringVar(&config.ConfigFile, "c", "", "Файл с конфигом")
+	serverFlags.Var(&config.TrustedSubnet, "t", "строковое представление доверенной подсети")
 	serverFlags.IntVar(&config.PprofPort, "pprof-port", 0, "Pprof port")
 
 	return serverFlags.Parse(os.Args[1:])
