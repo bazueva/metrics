@@ -19,6 +19,7 @@ type config struct {
 	RateLimit        int                  `env:"RATE_LIMIT" json:"rate_limit"`
 	CryptoKey        string               `env:"CRYPTO_KEY" json:"crypto_key"`
 	ConfigFile       string               `env:"CONFIG" json:"-"`
+	GRPCAddress      configpkg.ServerAddr `env:"GRPC_ADDRESS" json:"grpc_address"`
 }
 
 func readConfig() (config, error) {
@@ -66,6 +67,7 @@ func parseFlags(config *config) error {
 	agentFlags.StringVar(&config.ConfigFile, "config", "", "Файл с конфигом")
 	agentFlags.StringVar(&config.ConfigFile, "c", "", "Файл с конфигом")
 	agentFlags.IntVar(&config.RateLimit, "l", config.RateLimit, "Количество горутин")
+	agentFlags.Var(&config.GRPCAddress, "grpc-address", "Адрес gRPC-сервера")
 
 	return agentFlags.Parse(os.Args[1:])
 }

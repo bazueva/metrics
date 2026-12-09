@@ -29,6 +29,7 @@ type config struct {
 	CryptoKey           string                  `env:"CRYPTO_KEY" json:"crypto_key"`
 	ConfigFile          string                  `env:"CONFIG" json:"-"`
 	TrustedSubnet       configpkg.TrustedSubnet `env:"TRUSTED_SUBNET" json:"trusted_subnet"`
+	GRPCAddress         configpkg.ServerAddr    `env:"GRPC_ADDRESS" json:"grpc_address"`
 
 	logger *zap.Logger
 }
@@ -96,6 +97,7 @@ func parseFlags(config *config) error {
 	serverFlags.StringVar(&config.ConfigFile, "c", "", "Файл с конфигом")
 	serverFlags.Var(&config.TrustedSubnet, "t", "строковое представление доверенной подсети")
 	serverFlags.IntVar(&config.PprofPort, "pprof-port", 0, "Pprof port")
+	serverFlags.Var(&config.GRPCAddress, "grpc-address", "Адрес gRPC-сервера")
 
 	return serverFlags.Parse(os.Args[1:])
 }

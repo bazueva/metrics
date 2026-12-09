@@ -1,5 +1,5 @@
 test-cover:
-	go test $$(go list ./... | grep -v '/mock') -coverprofile=coverage.out
+	go test $$(go list ./... | grep -Ev '/mock|/proto') -coverprofile=coverage.out
 	go tool cover -func=coverage.out | tail -1
 
 generate-keys:

@@ -1,4 +1,4 @@
-package metric
+package helpers
 
 import (
 	"net"
@@ -9,34 +9,42 @@ import (
 )
 
 func TestLocalIPForServer(t *testing.T) {
-	type test struct {
+	t.Parallel()
+
+	tests := []struct {
 		name       string
 		serverAddr string
-		wantIP     net.IP
+		want       net.IP
 		wantErr    bool
-	}
-
-	tests := []test{
+	}{
 		{
-			name:       "IPv4 loopback",
+			name:       "HTTP address",
 			serverAddr: "http://127.0.0.1:8080",
-			wantIP:     net.IPv4(127, 0, 0, 1),
+			want:       net.ParseIP("127.0.0.1"),
 		},
 		{
-			name:       "invalid URL",
-			serverAddr: "http://[::1",
+			name:       "gRPC address",
+			serverAddr: "127.0.0.1:3200",
+			want:       net.ParseIP("127.0.0.1"),
+		},
+		{
+			name:       "address without port",
+			serverAddr: "127.0.0.1",
 			wantErr:    true,
 		},
 		{
-			name:       "missing port",
-			serverAddr: "http://127.0.0.1",
+			name:       "invalid URL",
+			serverAddr: "http://%zz:8080",
 			wantErr:    true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ip, err := localIPForServer(tt.serverAddr)
+			t.Parallel()
+
+			ip, err := LocalIPForServer(tt.serverAddr)
+
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Nil(t, ip)
@@ -44,7 +52,7 @@ func TestLocalIPForServer(t *testing.T) {
 			}
 
 			require.NoError(t, err)
-			assert.Truef(t, ip.Equal(tt.wantIP), "got IP %v, want %v", ip, tt.wantIP)
+			assert.True(t, tt.want.Equal(ip))
 		})
 	}
 }

@@ -52,6 +52,7 @@ func Test_readConfig(t *testing.T) {
 				"-r",
 				"-k", "1222",
 				"-t", "192.0.2.42/24",
+				"-grpc-address", "flag-grpc:3200",
 			},
 			want: config{
 				ServerAddr: configpkg.ServerAddr{
@@ -63,6 +64,10 @@ func Test_readConfig(t *testing.T) {
 				LoadMetricsFromFile: true,
 				SecretKey:           "1222",
 				TrustedSubnet:       trustedSubnet("192.0.2.0/24"),
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "flag-grpc",
+					Port: 3200,
+				},
 			},
 		},
 		{
@@ -74,6 +79,7 @@ func Test_readConfig(t *testing.T) {
 				"RESTORE":           "true",
 				"KEY":               "env-secret",
 				"TRUSTED_SUBNET":    "2001:db8::42/64",
+				"GRPC_ADDRESS":      "env-grpc:3201",
 			},
 			want: config{
 				ServerAddr: configpkg.ServerAddr{
@@ -85,23 +91,28 @@ func Test_readConfig(t *testing.T) {
 				LoadMetricsFromFile: true,
 				SecretKey:           "env-secret",
 				TrustedSubnet:       trustedSubnet("2001:db8::/64"),
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "env-grpc",
+					Port: 3201,
+				},
 			},
 		},
 		{
 			name: "with JSON config",
 			configJSON: `{
-				"address": "json-host:9090",
-				"store_interval": 10,
-				"store_file": "json-metrics.log",
-				"restore": true,
-				"database_dsn": "postgres://localhost/metrics",
-				"key": "json-secret",
-				"audit_file": "audit.log",
-				"audit_url": "http://localhost:8081",
-				"pprof_port": 6060,
-				"crypto_key": "private.pem",
-				"trusted_subnet": "192.0.2.42/24"
-			}`,
+             "address": "json-host:9090",
+             "store_interval": 10,
+             "store_file": "json-metrics.log",
+             "restore": true,
+             "database_dsn": "postgres://localhost/metrics",
+             "key": "json-secret",
+             "audit_file": "audit.log",
+             "audit_url": "http://localhost:8081",
+             "pprof_port": 6060,
+             "crypto_key": "private.pem",
+             "trusted_subnet": "192.0.2.42/24",
+             "grpc_address": "json-grpc:3202"
+          }`,
 			want: config{
 				ServerAddr: configpkg.ServerAddr{
 					Host: "json-host",
@@ -117,30 +128,37 @@ func Test_readConfig(t *testing.T) {
 				PprofPort:           6060,
 				CryptoKey:           "private.pem",
 				TrustedSubnet:       trustedSubnet("192.0.2.0/24"),
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "json-grpc",
+					Port: 3202,
+				},
 			},
 		},
 		{
 			name:       "envs over flags over JSON",
 			configFlag: "-config",
 			configJSON: `{
-				"address": "json-host:9090",
-				"store_interval": 10,
-				"store_file": "json-metrics.log",
-				"restore": true,
-				"key": "json-secret",
-				"trusted_subnet": "192.0.2.0/24"
-			}`,
+             "address": "json-host:9090",
+             "store_interval": 10,
+             "store_file": "json-metrics.log",
+             "restore": true,
+             "key": "json-secret",
+             "trusted_subnet": "192.0.2.0/24",
+             "grpc_address": "json-grpc:3202"
+          }`,
 			args: []string{
 				"-a", "flag-host:8081",
 				"-i", "30",
 				"-f", "flag-metrics.log",
 				"-k", "flag-secret",
 				"-t", "198.51.100.0/24",
+				"-grpc-address", "flag-grpc:3200",
 			},
 			envVars: map[string]string{
 				"ADDRESS":        "env-host:8082",
 				"STORE_INTERVAL": "60",
 				"TRUSTED_SUBNET": "203.0.113.0/24",
+				"GRPC_ADDRESS":   "env-grpc:3201",
 			},
 			want: config{
 				ServerAddr: configpkg.ServerAddr{
@@ -152,17 +170,25 @@ func Test_readConfig(t *testing.T) {
 				LoadMetricsFromFile: true,
 				SecretKey:           "flag-secret",
 				TrustedSubnet:       trustedSubnet("203.0.113.0/24"),
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "env-grpc",
+					Port: 3201,
+				},
 			},
 		},
 		{
-			name:       "trusted subnet flag overrides JSON",
-			configJSON: `{"trusted_subnet": "192.0.2.0/24"}`,
-			args:       []string{"-t", "198.51.100.42/24"},
+			name:       "trusted subnet and gRPC address flags override JSON",
+			configJSON: `{"trusted_subnet": "192.0.2.0/24", "grpc_address": "json-grpc:3202"}`,
+			args:       []string{"-t", "198.51.100.42/24", "-grpc-address", "flag-grpc:3200"},
 			want: config{
 				ServerAddr:      defaultConfig.ServerAddr,
 				StoreInterval:   defaultConfig.StoreInterval,
 				FileStoragePath: defaultConfig.FileStoragePath,
 				TrustedSubnet:   trustedSubnet("198.51.100.0/24"),
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "flag-grpc",
+					Port: 3200,
+				},
 			},
 		},
 		{
@@ -290,17 +316,18 @@ func TestReadConfigFromFile(t *testing.T) {
 		{
 			name: "success",
 			configJSON: `{
-				"address": "localhost:9090",
-				"store_interval": 10,
-				"store_file": "test-metrics.log",
-				"restore": true,
-				"database_dsn": "postgres://localhost:5432/metrics",
-				"key": "secret",
-				"audit_file": "audit.log",
-				"audit_url": "http://localhost:8081",
-				"pprof_port": 6060,
-				"crypto_key": "private.pem"
-			}`,
+             "address": "localhost:9090",
+             "store_interval": 10,
+             "store_file": "test-metrics.log",
+             "restore": true,
+             "database_dsn": "postgres://localhost:5432/metrics",
+             "key": "secret",
+             "audit_file": "audit.log",
+             "audit_url": "http://localhost:8081",
+             "pprof_port": 6060,
+             "crypto_key": "private.pem",
+             "grpc_address": "localhost:3200"
+          }`,
 			want: config{
 				ServerAddr: configpkg.ServerAddr{
 					Host: "localhost",
@@ -315,11 +342,15 @@ func TestReadConfigFromFile(t *testing.T) {
 				AuditURL:            "http://localhost:8081",
 				PprofPort:           6060,
 				CryptoKey:           "private.pem",
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "localhost",
+					Port: 3200,
+				},
 			},
 		},
 		{
 			name:       "existing non-zero fields are not overwritten",
-			configJSON: `{"store_interval": 10, "restore": true}`,
+			configJSON: `{"store_interval": 10, "restore": true, "grpc_address": "json-grpc:3202"}`,
 			initial: config{
 				ServerAddr: configpkg.ServerAddr{
 					Host: "localhost",
@@ -327,6 +358,10 @@ func TestReadConfigFromFile(t *testing.T) {
 				},
 				StoreInterval:   storeIntervalDefault,
 				FileStoragePath: fileStoragePathDefault,
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "flag-grpc",
+					Port: 3200,
+				},
 			},
 			want: config{
 				ServerAddr: configpkg.ServerAddr{
@@ -336,6 +371,10 @@ func TestReadConfigFromFile(t *testing.T) {
 				StoreInterval:       storeIntervalDefault,
 				FileStoragePath:     fileStoragePathDefault,
 				LoadMetricsFromFile: true,
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "flag-grpc",
+					Port: 3200,
+				},
 			},
 		},
 		{

@@ -46,6 +46,7 @@ func Test_readConfig(t *testing.T) {
 				"-k", "45666",
 				"-l", "4",
 				"-crypto-key", "flag.pem",
+				"-grpc-address", "flag-grpc:3200",
 			},
 			want: config{
 				MetricServerAddr: configpkg.ServerAddr{
@@ -57,6 +58,10 @@ func Test_readConfig(t *testing.T) {
 				SecretKey:      "45666",
 				RateLimit:      4,
 				CryptoKey:      "flag.pem",
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "flag-grpc",
+					Port: 3200,
+				},
 			},
 		},
 		{
@@ -68,6 +73,7 @@ func Test_readConfig(t *testing.T) {
 				"KEY":             "env-secret",
 				"RATE_LIMIT":      "4",
 				"CRYPTO_KEY":      "env.pem",
+				"GRPC_ADDRESS":    "env-grpc:3201",
 			},
 			want: config{
 				MetricServerAddr: configpkg.ServerAddr{
@@ -79,6 +85,10 @@ func Test_readConfig(t *testing.T) {
 				SecretKey:      "env-secret",
 				RateLimit:      4,
 				CryptoKey:      "env.pem",
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "env-grpc",
+					Port: 3201,
+				},
 			},
 		},
 		{
@@ -89,7 +99,8 @@ func Test_readConfig(t *testing.T) {
 				"poll_interval": 2,
 				"key": "json-secret",
 				"rate_limit": 5,
-				"crypto_key": "json.pem"
+				"crypto_key": "json.pem",
+				"grpc_address": "json-grpc:3202"
 			}`,
 			want: config{
 				MetricServerAddr: configpkg.ServerAddr{
@@ -101,6 +112,10 @@ func Test_readConfig(t *testing.T) {
 				SecretKey:      "json-secret",
 				RateLimit:      5,
 				CryptoKey:      "json.pem",
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "json-grpc",
+					Port: 3202,
+				},
 			},
 		},
 		{
@@ -112,16 +127,19 @@ func Test_readConfig(t *testing.T) {
 				"poll_interval": 2,
 				"key": "json-secret",
 				"rate_limit": 5,
-				"crypto_key": "json.pem"
+				"crypto_key": "json.pem",
+				"grpc_address": "json-grpc:3202"
 			}`,
 			args: []string{
 				"-a", "flag-host:8081",
 				"-r", "30",
 				"-k", "flag-secret",
+				"-grpc-address", "flag-grpc:3200",
 			},
 			envVars: map[string]string{
 				"ADDRESS":         "env-host:8082",
 				"REPORT_INTERVAL": "60",
+				"GRPC_ADDRESS":    "env-grpc:3201",
 			},
 			want: config{
 				MetricServerAddr: configpkg.ServerAddr{
@@ -133,6 +151,10 @@ func Test_readConfig(t *testing.T) {
 				SecretKey:      "flag-secret",
 				RateLimit:      5,
 				CryptoKey:      "json.pem",
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "env-grpc",
+					Port: 3201,
+				},
 			},
 		},
 		{
@@ -251,7 +273,8 @@ func Test_readConfigFromFile(t *testing.T) {
 				"poll_interval": 2,
 				"key": "secret",
 				"rate_limit": 5,
-				"crypto_key": "public.pem"
+				"crypto_key": "public.pem",
+				"grpc_address": "localhost:3200"
 			}`,
 			want: config{
 				MetricServerAddr: configpkg.ServerAddr{
@@ -263,22 +286,40 @@ func Test_readConfigFromFile(t *testing.T) {
 				SecretKey:      "secret",
 				RateLimit:      5,
 				CryptoKey:      "public.pem",
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "localhost",
+					Port: 3200,
+				},
 			},
 		},
 		{
-			name:       "existing non-zero fields are preserved",
-			configJSON: `{"report_interval": 10, "poll_interval": 2, "rate_limit": 5, "key": "json-secret"}`,
+			name: "existing non-zero fields are preserved",
+			configJSON: `{
+				"report_interval": 10,
+				"poll_interval": 2,
+				"rate_limit": 5,
+				"key": "json-secret",
+				"grpc_address": "json-grpc:3202"
+			}`,
 			initial: config{
 				ReportInterval: 30,
 				PollInterval:   7,
 				RateLimit:      3,
 				SecretKey:      "flag-secret",
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "flag-grpc",
+					Port: 3200,
+				},
 			},
 			want: config{
 				ReportInterval: 30,
 				PollInterval:   7,
 				RateLimit:      3,
 				SecretKey:      "flag-secret",
+				GRPCAddress: configpkg.ServerAddr{
+					Host: "flag-grpc",
+					Port: 3200,
+				},
 			},
 		},
 		{
@@ -341,6 +382,7 @@ func clearConfigEnv(t *testing.T) {
 		"RATE_LIMIT",
 		"CRYPTO_KEY",
 		"CONFIG",
+		"GRPC_ADDRESS",
 	}
 
 	for _, name := range envNames {

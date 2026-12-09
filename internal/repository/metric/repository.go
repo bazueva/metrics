@@ -7,9 +7,7 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/bazueva/metrics/internal/crypto"
@@ -39,7 +37,7 @@ func NewRepository(
 		return nil, fmt.Errorf("не указан адрес сервера")
 	}
 
-	ip, err := localIPForServer(addr)
+	ip, err := helpers.LocalIPForServer(addr)
 	if err != nil {
 		return nil, fmt.Errorf("определить локальный IP агента: %w", err)
 	}
@@ -152,19 +150,4 @@ func compressData(data []byte) ([]byte, error) {
 	}
 
 	return b.Bytes(), nil
-}
-
-func localIPForServer(serverAddr string) (net.IP, error) {
-	serverURL, err := url.Parse(serverAddr)
-	if err != nil {
-		return nil, err
-	}
-
-	conn, err := net.DialTimeout("udp", serverURL.Host, time.Second)
-	if err != nil {
-		return nil, err
-	}
-	defer conn.Close()
-
-	return conn.LocalAddr().(*net.UDPAddr).IP, nil
 }
