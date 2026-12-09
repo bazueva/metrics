@@ -1,6 +1,7 @@
 package metric
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -19,15 +20,22 @@ func TestNewRepository(t *testing.T) {
 	tests := []struct {
 		name    string
 		addr    string
+		wantIP  string
 		wantErr string
 	}{
 		{
-			name: "success",
-			addr: "127.0.0.1:3200",
+			name:   "success",
+			addr:   "127.0.0.1:3200",
+			wantIP: "127.0.0.1",
 		},
 		{
 			name:    "empty address",
 			wantErr: "не указан адрес gRPC-сервера",
+		},
+		{
+			name:    "invalid address",
+			addr:    "127.0.0.1",
+			wantErr: "missing port in address",
 		},
 	}
 
@@ -38,7 +46,7 @@ func TestNewRepository(t *testing.T) {
 			repo, err := NewRepository(tt.addr)
 
 			if tt.wantErr != "" {
-				require.EqualError(t, err, tt.wantErr)
+				require.ErrorContains(t, err, tt.wantErr)
 				assert.Nil(t, repo)
 				return
 			}
@@ -51,7 +59,7 @@ func TestNewRepository(t *testing.T) {
 				assert.NoError(t, repo.conn.Close())
 			})
 
-			assert.Equal(t, tt.addr, repo.addr)
+			assert.Equal(t, tt.wantIP, repo.realIP)
 			assert.NotNil(t, repo.client)
 		})
 	}
@@ -59,6 +67,8 @@ func TestNewRepository(t *testing.T) {
 
 func TestRepository_SendBatchMetric(t *testing.T) {
 	t.Parallel()
+
+	realIP := "127.0.0.1"
 
 	metrics := []models.Metrics{
 		{
@@ -88,9 +98,18 @@ func TestRepository_SendBatchMetric(t *testing.T) {
 		},
 	}
 
+	ctxMatcher := mock.MatchedBy(func(ctx context.Context) bool {
+		md, ok := metadata.FromOutgoingContext(ctx)
+		if !ok {
+			return false
+		}
+
+		ips := md.Get("x-real-ip")
+		return len(ips) == 1 && ips[0] == realIP
+	})
+
 	tests := []struct {
 		name      string
-		addr      string
 		metrics   []models.Metrics
 		request   *pb.UpdateMetricsRequest
 		clientErr error
@@ -98,13 +117,11 @@ func TestRepository_SendBatchMetric(t *testing.T) {
 	}{
 		{
 			name:    "success",
-			addr:    "127.0.0.1:3200",
 			metrics: metrics,
 			request: request,
 		},
 		{
 			name: "hydrate error",
-			addr: "127.0.0.1:3200",
 			metrics: []models.Metrics{
 				{
 					ID:    "Alloc",
@@ -114,14 +131,7 @@ func TestRepository_SendBatchMetric(t *testing.T) {
 			wantErr: "не задано value метрики Alloc",
 		},
 		{
-			name:    "local IP error",
-			addr:    "127.0.0.1",
-			metrics: metrics,
-			wantErr: "missing port in address",
-		},
-		{
 			name:      "client error",
-			addr:      "127.0.0.1:3200",
 			metrics:   metrics,
 			request:   request,
 			clientErr: errors.New("grpc error"),
@@ -137,12 +147,12 @@ func TestRepository_SendBatchMetric(t *testing.T) {
 
 			if tt.request != nil {
 				client.EXPECT().
-					UpdateMetrics(mock.Anything, tt.request).
+					UpdateMetrics(ctxMatcher, tt.request).
 					Return(nil, tt.clientErr)
 			}
 
 			repo := &repository{
-				addr:   tt.addr,
+				realIP: realIP,
 				client: client,
 			}
 
@@ -154,52 +164,6 @@ func TestRepository_SendBatchMetric(t *testing.T) {
 			}
 
 			require.NoError(t, err)
-		})
-	}
-}
-
-func TestRepository_setRealIPToContext(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name    string
-		addr    string
-		wantIP  []string
-		wantErr string
-	}{
-		{
-			name:   "success",
-			addr:   "127.0.0.1:3200",
-			wantIP: []string{"127.0.0.1"},
-		},
-		{
-			name:    "invalid address",
-			addr:    "127.0.0.1",
-			wantErr: "missing port in address",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			repo := &repository{
-				addr: tt.addr,
-			}
-
-			ctx, err := repo.setRealIPToContext(t.Context())
-
-			if tt.wantErr != "" {
-				require.ErrorContains(t, err, tt.wantErr)
-				assert.Nil(t, ctx)
-				return
-			}
-
-			require.NoError(t, err)
-
-			md, ok := metadata.FromOutgoingContext(ctx)
-			require.True(t, ok)
-			assert.Equal(t, tt.wantIP, md.Get("x-real-ip"))
 		})
 	}
 }
