@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 )
 
@@ -21,10 +22,15 @@ func TestCheckGRPCIP(t *testing.T) {
 	_, ipv6Subnet, err := net.ParseCIDR("::1/128")
 	require.NoError(t, err)
 
-	createContext := func(ips ...string) context.Context {
-		return metadata.NewIncomingContext(
+	createContext := func(ip string) context.Context {
+		return peer.NewContext(
 			t.Context(),
-			metadata.MD{"x-real-ip": ips},
+			&peer.Peer{
+				Addr: &net.TCPAddr{
+					IP:   net.ParseIP(ip),
+					Port: 3200,
+				},
+			},
 		)
 	}
 
@@ -58,9 +64,15 @@ func TestCheckGRPCIP(t *testing.T) {
 			wantCode:      codes.PermissionDenied,
 		},
 		{
-			name:          "missing IP",
+			name:          "missing peer",
 			trustedSubnet: ipv4Subnet,
-			ctx:           context.Background(),
+			ctx:           t.Context(),
+			wantCode:      codes.PermissionDenied,
+		},
+		{
+			name:          "missing peer address",
+			trustedSubnet: ipv4Subnet,
+			ctx:           peer.NewContext(t.Context(), &peer.Peer{}),
 			wantCode:      codes.PermissionDenied,
 		},
 		{
@@ -70,10 +82,42 @@ func TestCheckGRPCIP(t *testing.T) {
 			wantCode:      codes.PermissionDenied,
 		},
 		{
-			name:          "multiple IPs",
+			name:          "invalid peer address format",
 			trustedSubnet: ipv4Subnet,
-			ctx:           createContext("192.168.1.10", "192.168.1.20"),
-			wantCode:      codes.PermissionDenied,
+			ctx: peer.NewContext(t.Context(), &peer.Peer{
+				Addr: &net.UnixAddr{
+					Name: "/tmp/grpc.sock",
+					Net:  "unix",
+				},
+			}),
+			wantCode: codes.PermissionDenied,
+		},
+		{
+			name:          "spoofed allowed IP in metadata",
+			trustedSubnet: ipv4Subnet,
+			ctx: metadata.NewIncomingContext(
+				createContext("192.168.2.10"),
+				metadata.Pairs("x-real-ip", "192.168.1.10"),
+			),
+			wantCode: codes.PermissionDenied,
+		},
+		{
+			name:          "spoofed forbidden IP in metadata",
+			trustedSubnet: ipv4Subnet,
+			ctx: metadata.NewIncomingContext(
+				createContext("192.168.1.10"),
+				metadata.Pairs("x-real-ip", "192.168.2.10"),
+			),
+			wantCode: codes.OK,
+		},
+		{
+			name:          "allowed metadata IP without peer",
+			trustedSubnet: ipv4Subnet,
+			ctx: metadata.NewIncomingContext(
+				t.Context(),
+				metadata.Pairs("x-real-ip", "192.168.1.10"),
+			),
+			wantCode: codes.PermissionDenied,
 		},
 	}
 

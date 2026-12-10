@@ -14,7 +14,7 @@ import (
 )
 
 type repository struct {
-	realIP string
+	addr   string
 	conn   *grpc.ClientConn
 	client pb.MetricsClient
 }
@@ -22,11 +22,6 @@ type repository struct {
 func NewRepository(addr string) (*repository, error) {
 	if addr == "" {
 		return nil, fmt.Errorf("не указан адрес gRPC-сервера")
-	}
-
-	ip, err := helpers.LocalIPForServer(addr)
-	if err != nil {
-		return nil, err
 	}
 
 	conn, err := grpc.NewClient(
@@ -38,13 +33,18 @@ func NewRepository(addr string) (*repository, error) {
 	}
 
 	return &repository{
-		realIP: ip.String(),
+		addr:   addr,
 		conn:   conn,
 		client: pb.NewMetricsClient(conn),
 	}, nil
 }
 
 func (r *repository) SendBatchMetric(metrics []models.Metrics) error {
+	ip, err := helpers.LocalIPForServer(r.addr)
+	if err != nil {
+		return fmt.Errorf("не удалось определить локальный IP агента: %w", err)
+	}
+
 	req, err := hydrateMetricsToProtoRequest(metrics)
 	if err != nil {
 		return err
@@ -59,7 +59,7 @@ func (r *repository) SendBatchMetric(metrics []models.Metrics) error {
 	ctx = metadata.AppendToOutgoingContext(
 		ctx,
 		"x-real-ip",
-		r.realIP,
+		ip.String(),
 	)
 
 	_, err = r.client.UpdateMetrics(ctx, req)

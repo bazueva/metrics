@@ -6,7 +6,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 )
 
@@ -21,12 +21,17 @@ func CheckGRPCIP(trustedSubnet *net.IPNet) grpc.UnaryServerInterceptor {
 			return handler(ctx, req)
 		}
 
-		values := metadata.ValueFromIncomingContext(ctx, "x-real-ip")
-		if len(values) != 1 {
+		p, ok := peer.FromContext(ctx)
+		if !ok || p.Addr == nil {
 			return nil, status.Error(codes.PermissionDenied, "доступ запрещен")
 		}
 
-		ip := net.ParseIP(values[0])
+		host, _, err := net.SplitHostPort(p.Addr.String())
+		if err != nil {
+			return nil, status.Error(codes.PermissionDenied, "доступ запрещен")
+		}
+
+		ip := net.ParseIP(host)
 		if ip == nil || !trustedSubnet.Contains(ip) {
 			return nil, status.Error(codes.PermissionDenied, "доступ запрещен")
 		}

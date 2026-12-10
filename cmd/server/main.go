@@ -45,6 +45,11 @@ func main() {
 		panic(err)
 	}
 
+	network, err := cfg.TrustedSubnet.Network()
+	if err != nil {
+		panic(err)
+	}
+
 	cfg.logger, err = zap.NewProduction()
 	if err != nil {
 		panic(err)
@@ -110,11 +115,11 @@ func main() {
 	}
 
 	g.Go(func() error {
-		return startServer(ctx, cfg, memStorage, db, privateKey)
+		return startServer(ctx, cfg, memStorage, db, privateKey, network)
 	})
 
 	g.Go(func() error {
-		return startGRPCServer(ctx, cfg, memStorage)
+		return startGRPCServer(ctx, cfg, memStorage, network)
 	})
 
 	if err := g.Wait(); err != nil {
@@ -160,6 +165,7 @@ func startServer(
 	memStorage *storage.MemStorage,
 	db *sql.DB,
 	privateKey *rsa.PrivateKey,
+	network *net.IPNet,
 ) error {
 	auditNotifier := createNotifier(cfg)
 	auditNotifier.Start()
@@ -185,7 +191,7 @@ func startServer(
 	}
 
 	updates := router.
-		With(serverMiddleware.CheckIP(cfg.TrustedSubnet.Network)).
+		With(serverMiddleware.CheckIP(network)).
 		With(requestMiddlewares...)
 
 	updates.Post("/update/{metricType}/{metricName}/{metricValue}", httpHandler.UpdateHandler)
@@ -236,6 +242,7 @@ func startGRPCServer(
 	ctx context.Context,
 	cfg config,
 	memStorage *storage.MemStorage,
+	network *net.IPNet,
 ) error {
 	if cfg.GRPCAddress.Port == 0 {
 		return nil
@@ -250,7 +257,7 @@ func startGRPCServer(
 	server := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(
 			grpcMiddleware.ServerLogger(cfg.logger),
-			grpcMiddleware.CheckGRPCIP(cfg.TrustedSubnet.Network),
+			grpcMiddleware.CheckGRPCIP(network),
 		),
 	)
 

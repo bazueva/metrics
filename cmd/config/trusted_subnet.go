@@ -5,13 +5,11 @@ import (
 	"net"
 )
 
-type TrustedSubnet struct {
-	Network *net.IPNet
-}
+type TrustedSubnet string
 
 func (s *TrustedSubnet) Set(value string) error {
 	if value == "" {
-		s.Network = nil
+		*s = ""
 		return nil
 	}
 
@@ -20,17 +18,28 @@ func (s *TrustedSubnet) Set(value string) error {
 		return fmt.Errorf("неверный формат trusted_subnet %q: %w", value, err)
 	}
 
-	s.Network = network
+	*s = TrustedSubnet(network.String())
+
 	return nil
 }
 
 func (s *TrustedSubnet) String() string {
-	if s.Network == nil {
+	if s == nil {
 		return ""
 	}
-	return s.Network.String()
+
+	return string(*s)
 }
 
 func (s *TrustedSubnet) UnmarshalText(text []byte) error {
 	return s.Set(string(text))
+}
+
+func (s *TrustedSubnet) Network() (*net.IPNet, error) {
+	if s == nil || *s == "" {
+		return nil, nil
+	}
+
+	_, network, err := net.ParseCIDR(string(*s))
+	return network, err
 }

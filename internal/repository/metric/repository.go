@@ -37,17 +37,9 @@ func NewRepository(
 		return nil, fmt.Errorf("не указан адрес сервера")
 	}
 
-	ip, err := helpers.LocalIPForServer(addr)
-	if err != nil {
-		return nil, fmt.Errorf("определить локальный IP агента: %w", err)
-	}
-
-	client := createClient(logger).
-		SetHeader("X-Real-IP", ip.String())
-
 	return &repository{
 		addr:      addr,
-		client:    client,
+		client:    createClient(logger),
 		secretKey: secretKey,
 		publicKey: publicKey,
 	}, nil
@@ -82,6 +74,11 @@ func createClient(logger interfaces.Logger) *resty.Client {
 
 // SendBatchMetric отправляет пакет метрик на сервер в формате JSON с использованием gzip-сжатия.
 func (r *repository) SendBatchMetric(metrics []models.Metrics) error {
+	ip, err := helpers.LocalIPForServer(r.addr)
+	if err != nil {
+		return fmt.Errorf("не удалось определить локальный IP агента: %w", err)
+	}
+
 	updateURL := fmt.Sprintf("%s/updates/", r.addr)
 
 	metricsJSON, err := json.Marshal(metrics)
@@ -91,7 +88,8 @@ func (r *repository) SendBatchMetric(metrics []models.Metrics) error {
 
 	request := r.client.R().
 		SetHeader("Content-Type", "application/json").
-		SetHeader("Content-Encoding", "gzip")
+		SetHeader("Content-Encoding", "gzip").
+		SetHeader("X-Real-IP", ip.String())
 	if r.publicKey != nil {
 		request.SetHeader("X-Encrypted", "true")
 	}

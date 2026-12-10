@@ -20,22 +20,19 @@ func TestNewRepository(t *testing.T) {
 	tests := []struct {
 		name    string
 		addr    string
-		wantIP  string
 		wantErr string
 	}{
 		{
-			name:   "success",
-			addr:   "127.0.0.1:3200",
-			wantIP: "127.0.0.1",
+			name: "success",
+			addr: "127.0.0.1:3200",
+		},
+		{
+			name: "address resolution is not required",
+			addr: "unavailable.invalid:3200",
 		},
 		{
 			name:    "empty address",
 			wantErr: "не указан адрес gRPC-сервера",
-		},
-		{
-			name:    "invalid address",
-			addr:    "127.0.0.1",
-			wantErr: "missing port in address",
 		},
 	}
 
@@ -46,7 +43,7 @@ func TestNewRepository(t *testing.T) {
 			repo, err := NewRepository(tt.addr)
 
 			if tt.wantErr != "" {
-				require.ErrorContains(t, err, tt.wantErr)
+				require.EqualError(t, err, tt.wantErr)
 				assert.Nil(t, repo)
 				return
 			}
@@ -59,7 +56,7 @@ func TestNewRepository(t *testing.T) {
 				assert.NoError(t, repo.conn.Close())
 			})
 
-			assert.Equal(t, tt.wantIP, repo.realIP)
+			assert.Equal(t, tt.addr, repo.addr)
 			assert.NotNil(t, repo.client)
 		})
 	}
@@ -68,6 +65,7 @@ func TestNewRepository(t *testing.T) {
 func TestRepository_SendBatchMetric(t *testing.T) {
 	t.Parallel()
 
+	addr := "127.0.0.1:3200"
 	realIP := "127.0.0.1"
 
 	metrics := []models.Metrics{
@@ -110,6 +108,7 @@ func TestRepository_SendBatchMetric(t *testing.T) {
 
 	tests := []struct {
 		name      string
+		addr      string
 		metrics   []models.Metrics
 		request   *pb.UpdateMetricsRequest
 		clientErr error
@@ -117,11 +116,19 @@ func TestRepository_SendBatchMetric(t *testing.T) {
 	}{
 		{
 			name:    "success",
+			addr:    addr,
 			metrics: metrics,
 			request: request,
 		},
 		{
+			name:    "local IP detection error",
+			addr:    "127.0.0.1",
+			metrics: metrics,
+			wantErr: "не удалось определить локальный IP агента",
+		},
+		{
 			name: "hydrate error",
+			addr: addr,
 			metrics: []models.Metrics{
 				{
 					ID:    "Alloc",
@@ -132,6 +139,7 @@ func TestRepository_SendBatchMetric(t *testing.T) {
 		},
 		{
 			name:      "client error",
+			addr:      addr,
 			metrics:   metrics,
 			request:   request,
 			clientErr: errors.New("grpc error"),
@@ -152,7 +160,7 @@ func TestRepository_SendBatchMetric(t *testing.T) {
 			}
 
 			repo := &repository{
-				realIP: realIP,
+				addr:   tt.addr,
 				client: client,
 			}
 

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 
 	"dario.cat/mergo"
@@ -51,6 +52,13 @@ func readConfig() (config, error) {
 
 	if err := mergo.Merge(&agentConfig, defaultConfig); err != nil {
 		return config{}, err
+	}
+
+	if agentConfig.GRPCAddress.Port != 0 &&
+		(agentConfig.SecretKey != "" || agentConfig.CryptoKey != "") {
+		return config{}, fmt.Errorf(
+			"gRPC не поддерживает настройки KEY и CRYPTO_KEY",
+		)
 	}
 
 	return agentConfig, nil
