@@ -27,3 +27,8 @@ packages:
     config:
       all: true
       recursive: true
+  github.com/bazueva/metrics/proto:
+    config:
+      include-auto-generated: true
+    interfaces:
+      MetricsClient:

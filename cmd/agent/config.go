@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 
 	"dario.cat/mergo"
@@ -19,6 +20,7 @@ type config struct {
 	RateLimit        int                  `env:"RATE_LIMIT" json:"rate_limit"`
 	CryptoKey        string               `env:"CRYPTO_KEY" json:"crypto_key"`
 	ConfigFile       string               `env:"CONFIG" json:"-"`
+	GRPCAddress      configpkg.ServerAddr `env:"GRPC_ADDRESS" json:"grpc_address"`
 }
 
 func readConfig() (config, error) {
@@ -52,6 +54,13 @@ func readConfig() (config, error) {
 		return config{}, err
 	}
 
+	if agentConfig.GRPCAddress.Port != 0 &&
+		(agentConfig.SecretKey != "" || agentConfig.CryptoKey != "") {
+		return config{}, fmt.Errorf(
+			"gRPC не поддерживает настройки KEY и CRYPTO_KEY",
+		)
+	}
+
 	return agentConfig, nil
 }
 
@@ -66,6 +75,7 @@ func parseFlags(config *config) error {
 	agentFlags.StringVar(&config.ConfigFile, "config", "", "Файл с конфигом")
 	agentFlags.StringVar(&config.ConfigFile, "c", "", "Файл с конфигом")
 	agentFlags.IntVar(&config.RateLimit, "l", config.RateLimit, "Количество горутин")
+	agentFlags.Var(&config.GRPCAddress, "grpc-address", "Адрес gRPC-сервера")
 
 	return agentFlags.Parse(os.Args[1:])
 }

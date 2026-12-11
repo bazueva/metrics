@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 
 	"dario.cat/mergo"
@@ -17,17 +18,19 @@ const (
 )
 
 type config struct {
-	ServerAddr          configpkg.ServerAddr `env:"ADDRESS" json:"address"`
-	StoreInterval       int                  `env:"STORE_INTERVAL" json:"store_interval"`
-	FileStoragePath     string               `env:"FILE_STORAGE_PATH" json:"store_file"`
-	LoadMetricsFromFile bool                 `env:"RESTORE" json:"restore"`
-	DatabaseDSN         string               `env:"DATABASE_DSN" json:"database_dsn"`
-	SecretKey           string               `env:"KEY" json:"key"`
-	AuditFile           string               `env:"AUDIT_FILE" json:"audit_file"`
-	AuditURL            string               `env:"AUDIT_URL" json:"audit_url"`
-	PprofPort           int                  `env:"PPROF_PORT" json:"pprof_port"`
-	CryptoKey           string               `env:"CRYPTO_KEY" json:"crypto_key"`
-	ConfigFile          string               `env:"CONFIG" json:"-"`
+	ServerAddr          configpkg.ServerAddr     `env:"ADDRESS" json:"address"`
+	StoreInterval       int                      `env:"STORE_INTERVAL" json:"store_interval"`
+	FileStoragePath     string                   `env:"FILE_STORAGE_PATH" json:"store_file"`
+	LoadMetricsFromFile bool                     `env:"RESTORE" json:"restore"`
+	DatabaseDSN         string                   `env:"DATABASE_DSN" json:"database_dsn"`
+	SecretKey           string                   `env:"KEY" json:"key"`
+	AuditFile           string                   `env:"AUDIT_FILE" json:"audit_file"`
+	AuditURL            string                   `env:"AUDIT_URL" json:"audit_url"`
+	PprofPort           int                      `env:"PPROF_PORT" json:"pprof_port"`
+	CryptoKey           string                   `env:"CRYPTO_KEY" json:"crypto_key"`
+	ConfigFile          string                   `env:"CONFIG" json:"-"`
+	TrustedSubnet       *configpkg.TrustedSubnet `env:"TRUSTED_SUBNET" json:"trusted_subnet"`
+	GRPCAddress         configpkg.ServerAddr     `env:"GRPC_ADDRESS" json:"grpc_address"`
 
 	logger *zap.Logger
 }
@@ -58,8 +61,15 @@ func readConfig() (config, error) {
 		FileStoragePath: fileStoragePathDefault,
 	}
 
-	if err := mergo.Merge(&cfg, defaultConfig); err != nil {
+	if err := mergo.Merge(&cfg, defaultConfig, mergo.WithoutDereference); err != nil {
 		return config{}, err
+	}
+
+	if cfg.GRPCAddress.Port != 0 &&
+		(cfg.SecretKey != "" || cfg.CryptoKey != "") {
+		return config{}, fmt.Errorf(
+			"gRPC не поддерживает настройки KEY и CRYPTO_KEY",
+		)
 	}
 
 	return cfg, nil
@@ -76,7 +86,7 @@ func readConfigFromFile(cfg *config) error {
 		return err
 	}
 
-	return mergo.Merge(cfg, fileConfig)
+	return mergo.Merge(cfg, fileConfig, mergo.WithoutDereference)
 }
 
 func parseFlags(config *config) error {
@@ -93,7 +103,19 @@ func parseFlags(config *config) error {
 	serverFlags.StringVar(&config.CryptoKey, "crypto-key", "", "Файл с приватным ключом")
 	serverFlags.StringVar(&config.ConfigFile, "config", "", "Файл с конфигом")
 	serverFlags.StringVar(&config.ConfigFile, "c", "", "Файл с конфигом")
+	serverFlags.Func("t", "строковое представление доверенной подсети", func(value string) error {
+		subnet := new(configpkg.TrustedSubnet)
+
+		if err := subnet.Set(value); err != nil {
+			return err
+		}
+
+		config.TrustedSubnet = subnet
+
+		return nil
+	})
 	serverFlags.IntVar(&config.PprofPort, "pprof-port", 0, "Pprof port")
+	serverFlags.Var(&config.GRPCAddress, "grpc-address", "Адрес gRPC-сервера")
 
 	return serverFlags.Parse(os.Args[1:])
 }
